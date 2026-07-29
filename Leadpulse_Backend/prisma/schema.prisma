@@ -1,0 +1,179 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  password  String
+  name      String?
+  role      Role     @default(USER)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  workspaces WorkspaceMember[]
+  campaigns  Campaign[]
+
+  @@map("users")
+}
+
+model Workspace {
+  id        String   @id @default(cuid())
+  name      String
+  plan      Plan     @default(FREE)
+  
+  // Quota Management
+  scrapesUsed    Int      @default(0)
+  scrapesLimit   Int      @default(50)  // FREE: 50, PRO: 500, ENTERPRISE: -1 (unlimited)
+  emailsUsed     Int      @default(0)
+  emailsLimit    Int      @default(100) // FREE: 100, PRO: 1000, ENTERPRISE: -1 (unlimited)
+  
+  // Billing
+  billingCycle           BillingCycle? @default(MONTHLY)
+  stripeSubscriptionId   String?       // Stripe subscription ID
+  stripeCustomerId       String?       // Stripe customer ID
+  
+  // Reset tracking
+  lastResetAt    DateTime @default(now())
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  members   WorkspaceMember[]
+  leads     Lead[]
+  campaigns Campaign[]
+  jobs      ScrapingJob[]
+
+  @@map("workspaces")
+}
+
+model WorkspaceMember {
+  id          String   @id @default(cuid())
+  userId      String
+  workspaceId String
+  role        MemberRole @default(MEMBER)
+  createdAt   DateTime @default(now())
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, workspaceId])
+  @@map("workspace_members")
+}
+
+model Lead {
+  id               String   @id @default(cuid())
+  workspaceId      String
+  storeName        String
+  ownerName        String?
+  email            String
+  emailVerified    Boolean  @default(false)
+  platform         String
+  instagram        String?
+  niche            String
+  estimatedRevenue String?
+  hasActiveAds     Boolean  @default(false)
+  followerCount    String?
+  engagementRate   String?
+  status           LeadStatus @default(NEW)
+  source           String   // "tiktok", "instagram", "facebook"
+  metadata         Json?    // Flexible field for platform-specific data
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, status])
+  @@index([email])
+  @@map("leads")
+}
+
+model Campaign {
+  id          String   @id @default(cuid())
+  workspaceId String
+  userId      String
+  name        String
+  status      CampaignStatus @default(DRAFT)
+  sent        Int      @default(0)
+  opened      Int      @default(0)
+  replied     Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("campaigns")
+}
+
+model ScrapingJob {
+  id          String   @id @default(cuid())
+  workspaceId String
+  platform    String   // "tiktok", "instagram", "facebook"
+  query       String   // Search query or niche
+  status      JobStatus @default(PENDING)
+  progress    Int      @default(0)
+  totalItems  Int      @default(0)
+  foundLeads  Int      @default(0)
+  error       String?
+  metadata    Json?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  completedAt DateTime?
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, status])
+  @@map("scraping_jobs")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum MemberRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+enum Plan {
+  FREE
+  PRO
+  ENTERPRISE
+}
+
+enum LeadStatus {
+  NEW
+  CONTACTED
+  REPLIED
+  QUALIFIED
+  CLOSED
+  LOST
+}
+
+enum CampaignStatus {
+  DRAFT
+  ACTIVE
+  PAUSED
+  COMPLETED
+}
+
+enum JobStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum BillingCycle {
+  MONTHLY
+  YEARLY
+}
